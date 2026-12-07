@@ -153,6 +153,8 @@ jobs:
         with:
           tool: cargo-binstall
       - name: Install cargo-edit and cocogitto
+        # cargo-binstall parses the Cargo.toml in its working directory and cannot read edition 2024.
+        working-directory: ${{ runner.temp }}
         run: cargo binstall --no-confirm cargo-edit cocogitto
       - name: Configure git
         run: |
