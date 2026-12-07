@@ -2,6 +2,22 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v4.2.1 - 2026-12-07
+#### Bug Fixes
+- (**ci**) install cargo-edit and cocogitto without cargo-binstall - (5c3304d) - Billie Thompson
+- (**ci**) pin cargo-binstall to a release that reads edition 2024 manifests - (c827817) - Billie Thompson
+- (**ci**) run cargo binstall outside the checkout - (a7b43fe) - Billie Thompson
+#### Build system
+- add a release-max profile for optimised builds - (d88a638) - Billie Thompson
+#### Continuous Integration
+- replace the Forgejo workflows with GitHub Actions - (3e0d553) - Billie Thompson
+#### Refactoring
+- satisfy clippy pedantic on stable 1.100 - (9971b59) - Billie Thompson
+#### Miscellaneous Chores
+- point the repository links at GitHub - (1f808b1) - Billie Thompson
+
+- - -
+
 ## v4.2.0 - 2026-07-07
 #### Features
 - provide serializable way to configure lints - (9b53901) - Billie Thompson
