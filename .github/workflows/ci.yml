@@ -232,13 +232,6 @@ jobs:
           tar --strip-components=1 -xzf "$RUNNER_TEMP/cog.tgz" -C "$HOME/.cargo/bin" x86_64-unknown-linux-musl/cog
       - name: Publish to crates.io
         run: cargo publish
-      - name: Install cosign
-        if: env.COSIGN_KEY != ''
-        uses: sigstore/cosign-installer@edd1f3c6605f811b1ec9f4c2c204b535c00bd54b # v3.0.3
-      - name: Sign the published crate
-        # Skipped until the COSIGN_KEY and COSIGN_PASSWORD secrets are set on this repository.
-        if: env.COSIGN_KEY != ''
-        run: cosign sign-blob --key env://COSIGN_KEY --yes target/package/*.crate
       - name: Create the GitHub release
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -249,3 +242,17 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
         env:
           TAG: ${{ steps.tag.outputs.tag }}
+      - name: Install cosign
+        if: env.COSIGN_KEY != ''
+        uses: sigstore/cosign-installer@edd1f3c6605f811b1ec9f4c2c204b535c00bd54b # v3.0.3
+        with:
+          cosign-release: v3.1.6
+      - name: Sign the published crate and attach the signature to the release
+        if: env.COSIGN_KEY != ''
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          for crate in target/package/*-"${TAG#v}".crate; do
+            cosign sign-blob --key env://COSIGN_KEY --yes --bundle "$crate.sigstore.json" "$crate"
+          done
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" target/package/*-"${TAG#v}".crate.sigstore.json --clobber
