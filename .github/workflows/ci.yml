@@ -151,10 +151,8 @@ jobs:
       - name: Install cargo-binstall
         uses: taiki-e/install-action@ffdab026038b43b56c3c9540cdadb98181c6155c # v2.27.8
         with:
-          tool: cargo-binstall
+          tool: cargo-binstall@1.29.0
       - name: Install cargo-edit and cocogitto
-        # cargo-binstall parses the Cargo.toml in its working directory and cannot read edition 2024.
-        working-directory: ${{ runner.temp }}
         run: cargo binstall --no-confirm cargo-edit cocogitto
       - name: Configure git
         run: |
