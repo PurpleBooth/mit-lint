@@ -254,7 +254,15 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          for crate in target/package/*-"${TAG#v}".crate; do
-            cosign sign-blob --key env://COSIGN_KEY --yes --bundle "$crate.sigstore.json" "$crate"
-          done
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" target/package/*-"${TAG#v}".crate.sigstore.json --clobber
+          version="${TAG#v}"
+          agent="$GITHUB_REPOSITORY (GitHub Actions run $GITHUB_RUN_ID)"
+          name="$(cargo metadata --no-deps --format-version 1 \
+            | jq -r --arg manifest "$GITHUB_WORKSPACE/Cargo.toml" '.packages[] | select(.manifest_path == $manifest) | .name')"
+          checksum="$(curl --proto '=https' --tlsv1.2 -fsSL -A "$agent" \
+            "https://crates.io/api/v1/crates/$name/$version" | jq -r '.version.checksum')"
+          crate="$RUNNER_TEMP/${name//-/_}-$version.crate"
+          curl --proto '=https' --tlsv1.2 --retry 10 --retry-delay 6 --retry-all-errors -fsSL -A "$agent" \
+            -o "$crate" "https://crates.io/api/v1/crates/$name/$version/download"
+          echo "$checksum  $crate" | sha256sum -c -
+          cosign sign-blob --key env://COSIGN_KEY --yes --bundle "$crate.sigstore.json" "$crate"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$crate.sigstore.json" --clobber
