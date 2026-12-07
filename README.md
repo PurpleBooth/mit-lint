@@ -50,4 +50,4 @@ Read more at [Docs.rs](https://docs.rs/mit-lint/)
 
 ## Source
 
-The source code is available on [Codeberg](https://codeberg.org/PurpleBooth/mit-lint)
+The source code is available on [GitHub](https://github.com/PurpleBooth/mit-lint)
