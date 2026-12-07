@@ -276,7 +276,7 @@ This is an example commit
         let message = CommitMessage::from(format!(
             "{}{}",
             subject,
-            body.map(|x| format!("\n\n{x}")).unwrap_or_default()
+            body.map_or_default(|x| format!("\n\n{x}"))
         ));
         let result = lint(&message);
         TestResult::from_bool(result.is_none())
@@ -297,7 +297,7 @@ This is an example commit
         let message = CommitMessage::from(format!(
             "{}{}\n# bla",
             subject,
-            body.map(|x| format!("\n\n{x}")).unwrap_or_default()
+            body.map_or_default(|x| format!("\n\n{x}"))
         ));
         let result = lint(&message);
         TestResult::from_bool(result.is_some())

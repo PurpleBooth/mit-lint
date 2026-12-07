@@ -357,16 +357,16 @@ This is an example commit
 
         // Reject cases where `before` would make the JIRA key appear in a comment
         // (lines starting with # are treated as comments and excluded from matches_pattern)
-        if before.as_ref().map_or(false, |s| s.contains('#')) {
+        if before.as_ref().is_some_and(|s| s.contains('#')) {
             return TestResult::discard();
         }
 
         let message = CommitMessage::from(format!(
             "{}{}-{}{}\n# comment",
-            before.map(|x| format!("{x} ")).unwrap_or_default(),
+            before.map_or_default(|x| format!("{x} ")),
             characters,
             numbers,
-            after.map(|x| format!(" {x} ")).unwrap_or_default(),
+            after.map_or_default(|x| format!(" {x} ")),
         ));
         let result = lint(&message);
         TestResult::from_bool(result.is_none())

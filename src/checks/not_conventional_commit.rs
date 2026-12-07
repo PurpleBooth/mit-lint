@@ -184,7 +184,7 @@ fn has_problem(commit_message: &CommitMessage<'_>, config: &ConventionalCommitCo
 fn create_problem(commit_message: &CommitMessage) -> Problem {
     // Create a problem with appropriate labels
     let commit_text = String::from(commit_message.clone());
-    let first_line_length = commit_text.lines().next().map(str::len).unwrap_or_default();
+    let first_line_length = commit_text.lines().next().map_or_default(str::len);
 
     ProblemBuilder::new(
         ERROR,
@@ -422,11 +422,8 @@ This is an example commit
             format!(
                 "{}{}{}: {}",
                 type_slug,
-                scope.map(|x| format!("({x})")).unwrap_or_default(),
-                bc_break
-                    .clone()
-                    .map(|_| "!".to_string())
-                    .unwrap_or_default(),
+                scope.map_or_default(|x| format!("({x})")),
+                bc_break.clone().map_or_default(|_| "!".to_string()),
                 description
             )
             .into(),

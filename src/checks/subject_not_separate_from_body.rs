@@ -44,8 +44,8 @@ fn lint_with_config(
 fn create_problem(commit_message: &CommitMessage) -> Problem {
     let commit_text = String::from(commit_message.clone());
     let mut lines = commit_text.lines();
-    let first_line_length = lines.next().map(str::len).unwrap_or_default() + 1;
-    let gutter_line_length = lines.next().map(str::len).unwrap_or_default();
+    let first_line_length = lines.next().map_or_default(str::len) + 1;
+    let gutter_line_length = lines.next().map_or_default(str::len);
 
     ProblemBuilder::new(
         ERROR,
@@ -265,9 +265,7 @@ This is an example commit
         let text = format!(
             "{}{}",
             subject,
-            commit_message_body
-                .map(|x| format!("\n\n{x}"))
-                .unwrap_or_default()
+            commit_message_body.map_or_default(|x| format!("\n\n{x}"))
         );
 
         let message = CommitMessage::from(format!("{text}\n# commit"));

@@ -460,9 +460,9 @@ This is an example commit
 
         let message = CommitMessage::from(format!(
             "{}GH-{}{}\n# comment",
-            commit.map(|x| format!("{x} ")).unwrap_or_default(),
+            commit.map_or_default(|x| format!("{x} ")),
             id,
-            commit_suffix.map(|x| format!(" {x}")).unwrap_or_default()
+            commit_suffix.map_or_default(|x| format!(" {x}"))
         ));
         let result = lint(&message);
         TestResult::from_bool(result.is_none())
@@ -483,9 +483,9 @@ This is an example commit
 
         let message = CommitMessage::from(format!(
             "{}#{}{}\n! comment",
-            commit.map(|x| format!("{x} ")).unwrap_or_default(),
+            commit.map_or_default(|x| format!("{x} ")),
             id,
-            commit_suffix.map(|x| format!(" {x}")).unwrap_or_default()
+            commit_suffix.map_or_default(|x| format!(" {x}"))
         ));
         let result = lint(&message);
         TestResult::from_bool(result.is_none())
@@ -516,11 +516,11 @@ This is an example commit
 
         let message = CommitMessage::from(format!(
             "{}{}/{}#{}{}",
-            commit.map(|x| format!("{x} ")).unwrap_or_default(),
+            commit.map_or_default(|x| format!("{x} ")),
             org,
             repo,
             id,
-            commit_suffix.map(|x| format!(" {x}")).unwrap_or_default()
+            commit_suffix.map_or_default(|x| format!(" {x}"))
         ));
         let result = lint(&message);
         TestResult::from_bool(result.is_none())

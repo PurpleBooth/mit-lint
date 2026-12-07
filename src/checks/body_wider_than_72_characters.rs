@@ -319,8 +319,8 @@ index 5a83784..ebaee48 100644
 
         let long_line = "x".repeat(80);
         let message = format!("{long_line}\n\n{long_line}");
-        let problem = lint(&CommitMessage::from(message.clone()))
-            .expect("should detect an over-long body line");
+        let problem =
+            lint(&CommitMessage::from(message)).expect("should detect an over-long body line");
 
         // Body starts after the 80-char subject + "\n\n" separator = byte 82.
         let body_start_byte = 80 + 2;

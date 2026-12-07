@@ -512,8 +512,7 @@ This is an example commit
         ];
         let prefix = prefix
             .and_then(|x| prefixes.get(x % prefixes.len()))
-            .map(|x| (*x).to_string())
-            .unwrap_or_default();
+            .map_or_default(|x| (*x).to_string());
         let id_str: String = ids
             .iter()
             .map(|x| format!("#{x}"))

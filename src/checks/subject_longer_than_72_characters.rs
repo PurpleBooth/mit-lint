@@ -497,9 +497,7 @@ index 5a83784..ebaee48 100644
         let message = CommitMessage::from(format!(
             "{}{}\n# comment",
             subject,
-            commit_message_body
-                .map(|x| format!("\n\n{x}"))
-                .unwrap_or_default()
+            commit_message_body.map_or_default(|x| format!("\n\n{x}"))
         ));
         let result = lint(&message);
         TestResult::from_bool(result.is_none())
@@ -899,9 +897,7 @@ index 5a83784..ebaee48 100644
         let message = CommitMessage::from(format!(
             "{}{}\n# comment",
             subject,
-            commit_message_body
-                .map(|x| format!("\n\n{x}"))
-                .unwrap_or_default()
+            commit_message_body.map_or_default(|x| format!("\n\n{x}"))
         ));
         let result = lint(&message);
         TestResult::from_bool(result.is_none())

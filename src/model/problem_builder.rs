@@ -398,8 +398,7 @@ mod tests {
         assert_eq!(
             labels[0].len(),
             expected_length,
-            "Label length should be {} bytes for the 8 remaining 'é' chars",
-            expected_length
+            "Label length should be {expected_length} bytes for the 8 remaining 'é' chars"
         );
     }
 

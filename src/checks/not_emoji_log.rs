@@ -87,7 +87,7 @@ fn has_problem(commit_message: &CommitMessage<'_>) -> bool {
 fn create_problem(commit_message: &CommitMessage) -> Problem {
     // Create a problem with appropriate labels
     let commit_text = String::from(commit_message.clone());
-    let first_line_length = commit_text.lines().next().map(str::len).unwrap_or_default();
+    let first_line_length = commit_text.lines().next().map_or_default(str::len);
 
     ProblemBuilder::new(ERROR, HELP_MESSAGE, Code::NotEmojiLog, commit_message)
         .with_label("Not emoji log", 0, first_line_length)
@@ -402,7 +402,7 @@ This is an example commit
             "{}{}{}\n# Comment",
             String::from(prefix),
             subject,
-            body.map(|x| format!("\n\n{x}")).unwrap_or_default()
+            body.map_or_default(|x| format!("\n\n{x}"))
         ));
         let result = lint(&message);
         TestResult::from_bool(result.is_none())

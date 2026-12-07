@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn serializable_regex_deref() {
-        let regex = SerializableRegex(Regex::new(r"abc").unwrap());
-        assert!(regex.is_match("abc"));
+        let regex = SerializableRegex(Regex::new(r"ab+c").unwrap());
+        assert!(regex.is_match("abbc"));
     }
 }
