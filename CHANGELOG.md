@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v4.2.4 - 2026-12-07
+#### Bug Fixes
+- (**ci**) prove the signer before publishing and publish the public key - (9c559f0) - billie.codes
+
+- - -
+
 ## v4.2.3 - 2026-12-07
 #### Bug Fixes
 - (**ci**) sign the crate as crates.io serves it - (513bd2b) - billie.codes
