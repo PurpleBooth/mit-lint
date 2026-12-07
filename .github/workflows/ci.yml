@@ -244,7 +244,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
       - name: Install cosign
         if: env.COSIGN_KEY != ''
-        uses: sigstore/cosign-installer@edd1f3c6605f811b1ec9f4c2c204b535c00bd54b # v3.0.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.6
       - name: Sign the published crate and attach the signature to the release
