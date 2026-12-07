@@ -1,0 +1,247 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      publish_tag:
+        description: Existing v* tag to publish to crates.io after the checks pass. Leave empty to only run the checks.
+        type: string
+        required: false
+        default: ""
+
+# One run at a time per ref, so two pushes to main cannot bump the version concurrently.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Superseded pull request runs are cancelled, runs on main queue up so the bumps stay ordered.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  commit-check:
+    name: Conventional commits
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+      - name: Check the commits since the last tag follow Conventional Commits
+        uses: cocogitto/cocogitto-action@f1d28f8e65281597d8209bf233328ddfd4424d10 # v3.9.0
+        with:
+          check-latest-tag-only: true
+
+  test:
+    name: Test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        rust: [stable]
+        include:
+          - os: ubuntu-latest
+            rust: beta
+          - os: ubuntu-latest
+            rust: nightly
+            experimental: true
+    # Nightly is an early warning for new lints and toolchain changes, it does not gate releases.
+    continue-on-error: ${{ matrix.experimental || false }}
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: ${{ matrix.rust }}
+      - name: Cache the Cargo registry and build directory
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ matrix.rust }}-${{ hashFiles('**/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-${{ matrix.rust }}-
+      - name: Test
+        run: cargo test --all-features
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rust: [stable, beta, nightly]
+        include:
+          - rust: nightly
+            experimental: true
+    # Nightly is an early warning for new lints and toolchain changes, it does not gate releases.
+    continue-on-error: ${{ matrix.experimental || false }}
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: ${{ matrix.rust }}
+          components: rustfmt, clippy
+      - name: Check the formatting
+        run: cargo fmt --all -- --check
+      - name: Lint with clippy
+        run: cargo clippy --all-features --all-targets -- -D warnings
+
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - name: Generate the lockfile
+        # Cargo.lock is not committed, cargo-audit needs one to audit.
+        run: cargo generate-lockfile
+      - name: Audit the dependencies
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan for vulnerabilities, secrets and misconfigurations
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          exit-code: "1"
+          ignore-unfixed: true
+
+  release:
+    name: Release
+    needs: [commit-check, test, lint, security]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      previous_version: ${{ steps.previous.outputs.version }}
+      current_version: ${{ steps.current.outputs.version }}
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - name: Install cargo-binstall
+        uses: taiki-e/install-action@ffdab026038b43b56c3c9540cdadb98181c6155c # v2.27.8
+        with:
+          tool: cargo-binstall
+      - name: Install cargo-edit and cocogitto
+        run: cargo binstall --no-confirm cargo-edit cocogitto
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Read the current version
+        id: previous
+        run: echo "version=$(cog get-version)" >> "$GITHUB_OUTPUT"
+      - name: Bump the version
+        # Runs the pre_bump_hooks from cog.toml (cargo set-version, cargo build --release) and
+        # commits and tags the result. Does nothing when there is nothing to release.
+        run: cog bump --auto
+      - name: Read the new version
+        id: current
+        run: echo "version=$(cog get-version)" >> "$GITHUB_OUTPUT"
+      - name: Push the version commit and its tag
+        if: steps.current.outputs.version != steps.previous.outputs.version
+        run: |
+          git push origin "HEAD:${{ github.ref_name }}"
+          git push origin "v${{ steps.current.outputs.version }}"
+
+  publish:
+    name: Publish
+    needs: [commit-check, test, lint, security, release]
+    if: |
+      always()
+      && needs.commit-check.result == 'success'
+      && needs.test.result == 'success'
+      && needs.lint.result == 'success'
+      && needs.security.result == 'success'
+      && needs.release.result != 'failure'
+      && (
+        startsWith(github.ref, 'refs/tags/v')
+        || (github.event_name == 'workflow_dispatch' && inputs.publish_tag != '')
+        || needs.release.outputs.current_version != needs.release.outputs.previous_version
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_TOKEN }}
+      COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
+      COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+    steps:
+      - name: Work out the tag to publish
+        id: tag
+        env:
+          PUBLISH_TAG: ${{ inputs.publish_tag }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          BUMPED_VERSION: ${{ needs.release.outputs.current_version }}
+        run: |
+          if [ -n "$PUBLISH_TAG" ]; then tag="$PUBLISH_TAG"
+          elif [[ "$REF" == refs/tags/* ]]; then tag="$REF_NAME"
+          else tag="v$BUMPED_VERSION"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Checkout the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - name: Install cargo-binstall
+        uses: taiki-e/install-action@ffdab026038b43b56c3c9540cdadb98181c6155c # v2.27.8
+        with:
+          tool: cargo-binstall
+      - name: Install cocogitto
+        run: cargo binstall --no-confirm cocogitto
+      - name: Publish to crates.io
+        run: cargo publish
+      - name: Install cosign
+        if: env.COSIGN_KEY != ''
+        uses: sigstore/cosign-installer@edd1f3c6605f811b1ec9f4c2c204b535c00bd54b # v3.0.3
+      - name: Sign the published crate
+        # Skipped until the COSIGN_KEY and COSIGN_PASSWORD secrets are set on this repository.
+        if: env.COSIGN_KEY != ''
+        run: cosign sign-blob --key env://COSIGN_KEY --yes target/package/*.crate
+      - name: Create the GitHub release
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists"
+            exit 0
+          fi
+          cog changelog --at "$TAG" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
