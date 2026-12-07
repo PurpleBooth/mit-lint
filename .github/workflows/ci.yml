@@ -151,8 +151,11 @@ jobs:
       - name: Install cargo-edit
         run: cargo install cargo-edit --locked --version 0.13.14
       - name: Install cocogitto
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSfL -o "$RUNNER_TEMP/cog.tgz" \
+        # The publish job installs it from the same anchor, so the version and checksum live here once.
+        run: &install-cog |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 --retry 10 --retry-delay 6 --retry-all-errors -sSfL \
+            -o "$RUNNER_TEMP/cog.tgz" \
             https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-x86_64-unknown-linux-musl.tar.gz
           echo "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb  $RUNNER_TEMP/cog.tgz" | sha256sum -c -
           tar --strip-components=1 -xzf "$RUNNER_TEMP/cog.tgz" -C "$HOME/.cargo/bin" x86_64-unknown-linux-musl/cog
@@ -196,10 +199,15 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_TOKEN }}
-      COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
-      COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+      # crates.io's API refuses requests that carry curl's default User-Agent.
+      CRATES_IO_USER_AGENT: "${{ github.repository }} (GitHub Actions run ${{ github.run_id }})"
     steps:
+      - name: Note whether a signing key is configured
+        # A step's `if` cannot read the secrets context, so the answer travels as an output.
+        id: signing
+        env:
+          CONFIGURED: ${{ secrets.COSIGN_KEY != '' }}
+        run: echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
       - name: Work out the tag to publish
         id: tag
         env:
@@ -208,6 +216,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           BUMPED_VERSION: ${{ needs.release.outputs.current_version }}
         run: |
+          set -euo pipefail
           if [ -n "$PUBLISH_TAG" ]; then tag="$PUBLISH_TAG"
           elif [[ "$REF" == refs/tags/* ]]; then tag="$REF_NAME"
           else tag="v$BUMPED_VERSION"
@@ -222,47 +231,96 @@ jobs:
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: stable
-      - name: Install cargo-edit
-        run: cargo install cargo-edit --locked --version 0.13.14
       - name: Install cocogitto
+        run: *install-cog
+      - name: Read the crate's name and version
+        id: crate
         run: |
-          curl --proto '=https' --tlsv1.2 -sSfL -o "$RUNNER_TEMP/cog.tgz" \
-            https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-x86_64-unknown-linux-musl.tar.gz
-          echo "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb  $RUNNER_TEMP/cog.tgz" | sha256sum -c -
-          tar --strip-components=1 -xzf "$RUNNER_TEMP/cog.tgz" -C "$HOME/.cargo/bin" x86_64-unknown-linux-musl/cog
+          set -euo pipefail
+          name="$(cargo metadata --no-deps --format-version 1 \
+            | jq -r --arg manifest "$GITHUB_WORKSPACE/Cargo.toml" \
+              '.packages[] | select(.manifest_path == $manifest) | .name')"
+          version="$(cargo metadata --no-deps --format-version 1 \
+            | jq -r --arg manifest "$GITHUB_WORKSPACE/Cargo.toml" \
+              '.packages[] | select(.manifest_path == $manifest) | .version')"
+          # An empty value means the manifest was not found, so stop before anything is uploaded.
+          if [ -z "$name" ] || [ -z "$version" ]; then
+            echo "$GITHUB_WORKSPACE/Cargo.toml is not in the cargo metadata output" >&2
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install cosign
+        if: steps.signing.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 --retry 10 --retry-delay 6 --retry-all-errors -sSfL \
+            -o "$RUNNER_TEMP/cosign" \
+            https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  $RUNNER_TEMP/cosign" | sha256sum -c -
+          install -m 0755 "$RUNNER_TEMP/cosign" "$HOME/.cargo/bin/cosign"
+      - name: Check the signing key
+        # Sign and verify a probe before anything is uploaded, against the cosign.pub from the
+        # commit that runs this workflow, so a broken signer or a rotated key cannot release.
+        if: steps.signing.outputs.configured == 'true'
+        env:
+          COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/signing-key-check"
+          curl --proto '=https' --tlsv1.2 --retry 10 --retry-delay 6 --retry-all-errors -fsSL \
+            -o "$RUNNER_TEMP/cosign.pub" \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/cosign.pub"
+          echo "$GITHUB_REPOSITORY" > "$probe"
+          cosign sign-blob --key env://COSIGN_KEY --yes --bundle "$probe.sigstore.json" "$probe"
+          cosign verify-blob --bundle "$probe.sigstore.json" --key "$RUNNER_TEMP/cosign.pub" "$probe"
       - name: Publish to crates.io
-        run: cargo publish
-      - name: Create the GitHub release
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_TOKEN }}
+          CRATE_NAME: ${{ steps.crate.outputs.name }}
+          CRATE_VERSION: ${{ steps.crate.outputs.version }}
         run: |
+          set -euo pipefail
+          # crates.io refuses a second upload, so a re-run skips it when the version is already there.
+          status="$(curl --proto '=https' --tlsv1.2 --retry 10 --retry-delay 6 --retry-all-errors \
+            -sSL -A "$CRATES_IO_USER_AGENT" -o /dev/null -w '%{http_code}' \
+            "https://crates.io/api/v1/crates/$CRATE_NAME/$CRATE_VERSION")"
+          case "$status" in
+            200) echo "$CRATE_NAME $CRATE_VERSION is already on crates.io, skipping the upload"; exit 0 ;;
+            404) ;;
+            *) echo "crates.io answered $status for $CRATE_NAME $CRATE_VERSION" >&2; exit 1 ;;
+          esac
+          cargo publish
+      - name: Create the GitHub release
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG already exists"
             exit 0
           fi
           cog changelog --at "$TAG" > "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
-      - name: Install cosign
-        if: env.COSIGN_KEY != ''
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSfL -o "$RUNNER_TEMP/cosign" \
-            https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
-          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  $RUNNER_TEMP/cosign" | sha256sum -c -
-          install -m 0755 "$RUNNER_TEMP/cosign" "$HOME/.cargo/bin/cosign"
       - name: Sign the published crate and attach the signature to the release
-        if: env.COSIGN_KEY != ''
+        if: steps.signing.outputs.configured == 'true'
         env:
+          COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
           TAG: ${{ steps.tag.outputs.tag }}
+          CRATE_NAME: ${{ steps.crate.outputs.name }}
+          CRATE_VERSION: ${{ steps.crate.outputs.version }}
         run: |
-          version="${TAG#v}"
-          agent="$GITHUB_REPOSITORY (GitHub Actions run $GITHUB_RUN_ID)"
-          name="$(cargo metadata --no-deps --format-version 1 \
-            | jq -r --arg manifest "$GITHUB_WORKSPACE/Cargo.toml" '.packages[] | select(.manifest_path == $manifest) | .name')"
-          checksum="$(curl --proto '=https' --tlsv1.2 -fsSL -A "$agent" \
-            "https://crates.io/api/v1/crates/$name/$version" | jq -r '.version.checksum')"
-          crate="$RUNNER_TEMP/${name//-/_}-$version.crate"
-          curl --proto '=https' --tlsv1.2 --retry 10 --retry-delay 6 --retry-all-errors -fsSL -A "$agent" \
-            -o "$crate" "https://crates.io/api/v1/crates/$name/$version/download"
+          set -euo pipefail
+          registry="https://crates.io/api/v1/crates/$CRATE_NAME/$CRATE_VERSION"
+          # The signed bytes are exactly what crates.io serves, checked against its own checksum.
+          checksum="$(curl --proto '=https' --tlsv1.2 --retry 10 --retry-delay 6 --retry-all-errors \
+            -fsSL -A "$CRATES_IO_USER_AGENT" "$registry" | jq -r '.version.checksum')"
+          crate="$RUNNER_TEMP/${CRATE_NAME//-/_}-$CRATE_VERSION.crate"
+          curl --proto '=https' --tlsv1.2 --retry 10 --retry-delay 6 --retry-all-errors -fsSL \
+            -A "$CRATES_IO_USER_AGENT" -o "$crate" "$registry/download"
           echo "$checksum  $crate" | sha256sum -c -
           cosign sign-blob --key env://COSIGN_KEY --yes --bundle "$crate.sigstore.json" "$crate"
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$crate.sigstore.json" --clobber
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" \
+            "$crate.sigstore.json" "$RUNNER_TEMP/cosign.pub" --clobber
