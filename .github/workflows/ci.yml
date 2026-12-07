@@ -148,12 +148,14 @@ jobs:
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: stable
-      - name: Install cargo-binstall
-        uses: taiki-e/install-action@ffdab026038b43b56c3c9540cdadb98181c6155c # v2.27.8
-        with:
-          tool: cargo-binstall@1.29.0
-      - name: Install cargo-edit and cocogitto
-        run: cargo binstall --no-confirm cargo-edit cocogitto
+      - name: Install cargo-edit
+        run: cargo install cargo-edit --locked --version 0.13.14
+      - name: Install cocogitto
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSfL -o "$RUNNER_TEMP/cog.tgz" \
+            https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-x86_64-unknown-linux-musl.tar.gz
+          echo "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb  $RUNNER_TEMP/cog.tgz" | sha256sum -c -
+          tar --strip-components=1 -xzf "$RUNNER_TEMP/cog.tgz" -C "$HOME/.cargo/bin" x86_64-unknown-linux-musl/cog
       - name: Configure git
         run: |
           git config user.name "github-actions[bot]"
@@ -220,12 +222,14 @@ jobs:
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: stable
-      - name: Install cargo-binstall
-        uses: taiki-e/install-action@ffdab026038b43b56c3c9540cdadb98181c6155c # v2.27.8
-        with:
-          tool: cargo-binstall
+      - name: Install cargo-edit
+        run: cargo install cargo-edit --locked --version 0.13.14
       - name: Install cocogitto
-        run: cargo binstall --no-confirm cocogitto
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSfL -o "$RUNNER_TEMP/cog.tgz" \
+            https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-x86_64-unknown-linux-musl.tar.gz
+          echo "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb  $RUNNER_TEMP/cog.tgz" | sha256sum -c -
+          tar --strip-components=1 -xzf "$RUNNER_TEMP/cog.tgz" -C "$HOME/.cargo/bin" x86_64-unknown-linux-musl/cog
       - name: Publish to crates.io
         run: cargo publish
       - name: Install cosign
