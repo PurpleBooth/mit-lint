@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v4.2.5 - 2026-12-08
+#### Bug Fixes
+- (**ci**) refuse to release or publish without a signing key - (057a662) - billie.codes
+- (**deps**) point Renovate at the preset that exists - (991c8a1) - billie.codes
+
+- - -
+
 ## v4.2.4 - 2026-12-07
 #### Bug Fixes
 - (**ci**) prove the signer before publishing and publish the public key - (9c559f0) - billie.codes
