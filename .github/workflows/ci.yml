@@ -36,7 +36,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check the commits since the last tag follow Conventional Commits
-        uses: cocogitto/cocogitto-action@f1d28f8e65281597d8209bf233328ddfd4424d10 # v3.9.0
+        uses: cocogitto/cocogitto-action@52d0023b4396897f1815648e553db2ab8d782f3a # v4.2.0
         with:
           check-latest-tag-only: true
 
