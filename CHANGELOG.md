@@ -2,6 +2,21 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v4.2.6 - 2026-12-21
+#### Bug Fixes
+- (**deps**) keep quickcheck and strum_macros out of the shipped crate - (e10c0bb) - billie.codes
+#### Continuous Integration
+- remove the dead Mergify configuration - (c6a2bfa) - billie.codes
+#### Miscellaneous Chores
+- (**deps**) update cocogitto/cocogitto-action action to v4 (#56) - (0674b97) - billie.codes
+- (**deps**) update cocogitto/cocogitto-action action to v3.11.0 (#53) - (91a8ab0) - billie.codes
+- (**deps**) update aquasecurity/trivy-action action to v0.36.0 (#52) - (7fd2d94) - billie.codes
+- (**deps**) update actions/cache action to v6 (#54) - (b805c6a) - billie.codes
+- (**deps**) update dtolnay/rust-toolchain digest to d915a31 (#57) - (980108c) - renovate[bot], *renovate[bot]*
+- (**deps**) pin dependencies (#48) - (d755fb4) - renovate[bot], *renovate[bot]*
+
+- - -
+
 ## v4.2.5 - 2026-12-08
 #### Bug Fixes
 - (**ci**) refuse to release or publish without a signing key - (057a662) - billie.codes
