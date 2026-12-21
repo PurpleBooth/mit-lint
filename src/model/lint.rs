@@ -6,9 +6,11 @@ use std::{
 
 use miette::Diagnostic;
 use mit_commit::CommitMessage;
-use quickcheck::{Arbitrary, Gen};
-use strum_macros::EnumIter;
+use strum::EnumIter;
 use thiserror::Error;
+
+#[cfg(test)]
+use quickcheck::{Arbitrary, Gen};
 
 use crate::{
     checks, model,
@@ -707,6 +709,9 @@ impl Lint {
     }
 }
 
+// Test-only: quickcheck needs to build arbitrary lints; keeping the impl out
+// of the shipped API lets quickcheck stay a dev-dependency.
+#[cfg(test)]
 impl Arbitrary for Lint {
     fn arbitrary(g: &mut Gen) -> Self {
         *g.choose(&ALL_LINTS.iter().copied().collect::<Vec<_>>())

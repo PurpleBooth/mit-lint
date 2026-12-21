@@ -1,5 +1,7 @@
+use strum::EnumIter;
+
+#[cfg(test)]
 use quickcheck::{Arbitrary, Gen};
-use strum_macros::EnumIter;
 
 /// Error codes for lints that have failed
 ///
@@ -39,6 +41,8 @@ pub enum Code {
     GitLabIdMissing,
 }
 
+// Test-only: see model/lint.rs
+#[cfg(test)]
 impl Arbitrary for Code {
     fn arbitrary(g: &mut Gen) -> Self {
         *g.choose(&Self::get_codes()).unwrap()
@@ -49,6 +53,8 @@ impl Arbitrary for Code {
     }
 }
 
+// Test-only helper for the Arbitrary impl above.
+#[cfg(test)]
 impl Code {
     const fn get_codes() -> [Self; 15] {
         [

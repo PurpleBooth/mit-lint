@@ -1,7 +1,8 @@
 use mit_commit::CommitMessage;
+use strum::{EnumIter, IntoEnumIterator};
+
+#[cfg(test)]
 use quickcheck::{Arbitrary, Gen};
-use strum::IntoEnumIterator;
-use strum_macros::EnumIter;
 
 use crate::model::{Code, Problem, ProblemBuilder};
 
@@ -120,6 +121,8 @@ impl From<Prefix> for String {
     }
 }
 
+// Test-only: see model/lint.rs
+#[cfg(test)]
 impl Arbitrary for Prefix {
     fn arbitrary(g: &mut Gen) -> Self {
         *g.choose(&Self::iter().collect::<Vec<_>>()).unwrap()
